@@ -13,7 +13,6 @@ bare-store 是一个轻量级的前端状态管理库，专注于为浏览器环
 - **类型安全**: 基于 TypeScript 构建，提供完整的类型定义输出
 - **持久化支持**: 支持将数据保存到 localStorage
 - **绑定功能**: 提供单向和双向绑定功能，支持与 DOM 元素的绑定
-- **装饰器支持**: 提供装饰器用于类属性的绑定
 
 ## 安装
 
@@ -24,7 +23,7 @@ npm install bare-store
 ## 使用示例
 
 ```typescript
-import { Store, ReactObj } from 'light-store';
+import { Store, ReactObj, bind, bindReactObj } from 'bare-store';
 
 // 创建 Store 实例
 const store = new Store();
@@ -54,15 +53,18 @@ countObj.on('change', (newValue) => {
   console.log('Count changed to:', newValue);
 });
 countObj.value = 15; // 设置新值，触发监听器
+
+// 使用绑定功能
+const target = { value: 'initial' };
+const unbind = bind(countObj, target); // 单向绑定
+countObj.value = 'new value'; // target.value 也会被更新
+
+// 双向绑定
+const obj1 = new ReactObj('value1');
+const obj2 = new ReactObj('value2');
+const unbindBoth = bindReactObj(obj1, obj2); // 双向绑定
+obj1.value = 'updated'; // obj2.value 也会被更新为 'updated'
 ```
-
-## 装饰器
-
-light-store 提供了几个装饰器用于简化类属性与 ReactObj 的绑定：
-
-- `@bindOne(reactObj)`: 单向绑定装饰器，仅当 ReactObj 的值变化时，类属性会更新
-- `@bindTwo(reactObj)`: 双向绑定装饰器，当 ReactObj 的值变化时类属性会更新，当类属性变化时 ReactObj 的值也会更新
-- `@cleanupBindings(target)`: 清理装饰器绑定，用于解除类实例上的所有绑定
 
 ## API
 
@@ -89,15 +91,20 @@ light-store 提供了几个装饰器用于简化类属性与 ReactObj 的绑定�
 - `value`: 获取或设置当前存储的值
 - `on('change', callback)`: 监听值变化事件
 - `triggerChange()`: 手动触发 change 事件
-- `bindOneWay(target)`: 单向绑定
-- `bindTwoWay(target)`: 双向绑定
-- `unbind(target)`: 解除绑定
 - `saveToStorage()`: 保存到 localStorage
 - `loadFromStorage()`: 从 localStorage 加载值
 - `removeFromStorage()`: 从 localStorage 中删除对应的值
 - `setKey(key)`: 设置 localStorage 键名
 - `setAutoSave(autoSave)`: 设置是否自动保存到 localStorage
 - `getAutoSave()`: 获取当前自动保存状态
+- `bind(target)`: 单向绑定到目标对象
+- `unbind(target)`: 解除与目标对象的绑定
+- `bindReactObj(otherReactObj)`: 与另一个 ReactObj 双向绑定
+
+### 工具函数
+
+- `bind(reactObj, target)`: 将目标对象的 value 属性与 ReactObj 单向绑定
+- `bindReactObj(firstReactObj, secondReactObj)`: 将两个 ReactObj 实例双向绑定
 
 ## 构建
 

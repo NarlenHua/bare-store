@@ -5,6 +5,26 @@ import BareEmitter from 'bare-emitter';
  * 提供增删改查值的方法
  * 同时提供响应式功能，允许订阅特定键的变化
  * 并提供手动存储和读取整个 Store 数据到 localStorage 的功能
+ * 
+ * @example
+ * ```ts
+ * // 创建 Store 实例
+ * const store = new Store("myGlobalStore"); // 可选的持久化键名
+ * 
+ * // 设置值
+ * store.set("greeting", "hello");
+ * 
+ * // 获取值
+ * const value = store.get("greeting"); // "hello"
+ * 
+ * // 订阅变化
+ * store.subscribe("greeting", (newValue, oldValue) => {
+ *   console.log(`greeting 从 ${oldValue} 变为 ${newValue}`);
+ * });
+ * 
+ * // 更新值
+ * store.set("greeting", "world"); // 触发订阅回调
+ * ```
  */
 export default class Store extends BareEmitter {
   private items: Map<string, any> = new Map();
@@ -34,6 +54,7 @@ export default class Store extends BareEmitter {
 
   /**
    * 添加一个值到 Store 中
+   * 如果设置了 storageKey，则会自动保存到 localStorage
    * @param key 标识值的唯一键
    * @param value 要添加的值
    * 
@@ -93,6 +114,7 @@ export default class Store extends BareEmitter {
 
   /**
    * 根据键删除值
+   * 如果设置了存储键且删除成功，则会自动保存到 localStorage
    * @param key 要删除的值的键
    * @returns 如果成功删除则返回 true，如果不存在则返回 false
    * 
@@ -122,7 +144,7 @@ export default class Store extends BareEmitter {
   }
 
   /**
-   * 获取所有 StoreItem 的键
+   * 获取所有键
    * @returns 包含所有键的数组
    * 
    * @example
@@ -157,6 +179,7 @@ export default class Store extends BareEmitter {
 
   /**
    * 清空 Store 中的所有值
+   * 如果设置了存储键，则会自动保存到 localStorage
    * 
    * @example
    * ```ts
@@ -249,11 +272,11 @@ export default class Store extends BareEmitter {
    * @example
    * ```ts
    * const store = new Store();
+   * store.setStorageKey("myStoreKey");
    * store.set("item1", "value1");
    * store.set("item2", "value2");
    * 
    * store.saveToStorage(); // 将整个 Store 保存到 localStorage
-   * // 或者使用构造函数时提供的键
    * ```
    */
   saveToStorage(): void {
@@ -283,7 +306,8 @@ export default class Store extends BareEmitter {
    * 
    * @example
    * ```ts
-   * const store = new Store("myStore");
+   * const store = new Store();
+   * store.setStorageKey("myStore");
    * 
    * const loaded = store.loadFromStorage(); // 从 localStorage 加载整个 Store
    * if (loaded) {
@@ -307,9 +331,13 @@ export default class Store extends BareEmitter {
 
         // 遍历解析的数据，添加到 Store
         for (const [key, value] of Object.entries(parsedData)) {
-          this.items.set(key, value);
-          // 触发键值变化事件，但不保存到存储
-          this.emit(`change:${key}`, value, undefined);
+          // 使用 Object.is 比较确保值确实不同才触发事件
+          const oldValue = this.items.get(key);
+          if (!Object.is(oldValue, value)) {
+            this.items.set(key, value);
+            // 触发键值变化事件，但不保存到存储
+            this.emit(`change:${key}`, value, oldValue);
+          }
         }
 
         return true;
@@ -326,7 +354,8 @@ export default class Store extends BareEmitter {
    * 
    * @example
    * ```ts
-   * const store = new Store("myStore");
+   * const store = new Store();
+   * store.setStorageKey("myStore");
    * store.removeFromStorage(); // 从 localStorage 删除整个 Store 的数据
    * ```
    */

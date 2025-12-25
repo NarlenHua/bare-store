@@ -1,116 +1,56 @@
 import { default as default_2 } from 'bare-emitter';
 
 /**
- * 单向绑定装饰器 - 将类属性与 ReactObj 进行单向绑定
- * 仅当 ReactObj 的值变化时，类属性会更新
+ * 单向绑定：将传入对象的 value 属性与当前 ReactObj 绑定
+ * 当 ReactObj 的值发生变化时，传入对象的 value 也会更新
  *
- * @param reactObj ReactObj 实例
- * @returns 属性装饰器函数
- *
- * @example
- * ```ts
- * class MyClass {
- *   @bindOne(storeItem)
- *   myProperty: string = '';
- * }
- * ```
- */
-declare function bindOne<T>(reactObj: ReactObj<T>): (target: any, propertyKey: string) => void;
-
-/**
- * 单向绑定函数，将一个对象的 value 与 ReactObj 绑定
+ * @param reactObj 要绑定的 ReactObj 实例
  * @param target 具有 value 属性的对象
- * @param reactObj 可选的 ReactObj 实例，如果未提供则创建一个新的
- * @returns 返回使用的 ReactObj 实例
+ * @returns 解绑函数，调用后可取消绑定
  *
  * @example
  * ```ts
- * // 使用已有的 ReactObj
- * const existingReactObj = new ReactObj<string>("初始값");
- * const target = { value: "目标값" };
- * const reactObj = bindOneWay(target, existingReactObj);
+ * const item = new ReactObj<string>("初始值");
+ * const target = { value: "some value" };
  *
- * // 或创建新的 ReactObj
- * const newReactObj = bindOneWay(target);
+ * const unbind = bind(item, target);
  *
- * // 改变 ReactObj 的值会影响 target.value
- * reactObj.value = "新값";
- * console.log(target.value); // "新값"
+ * item.value = "新值"; // target.value 也会被更新为 "新值"
+ *
+ * unbind(); // 解除绑定
+ * item.value = "另一个值"; // target.value 不会被更新
  * ```
  */
-declare function bindOneWay<T>(target: {
+export declare function bind<T>(reactObj: ReactObj<T>, target: {
     value: T;
-}, reactObj?: ReactObj<T>): ReactObj<T>;
+}): () => void;
 
 /**
- * 双向绑定装饰器 - 将类属性与 ReactObj 进行双向绑定
- * 当 ReactObj 的值变化时，类属性也会更新；当类属性变化时，ReactObj 的值也会更新
+ * 双向绑定两个 ReactObj 实例
+ * 当第一个 ReactObj 的值发生变化时，第二个 ReactObj 的值也会更新
+ * 当第二个 ReactObj 的值发生变化时，第一个 ReactObj 的值也会更新
  *
- * @param reactObj ReactObj 实例
- * @returns 属性装饰器函数
+ * @param firstReactObj 第一个 ReactObj 实例
+ * @param secondReactObj 第二个 ReactObj 实例
+ * @returns 解绑函数，调用后可取消双向绑定
  *
  * @example
  * ```ts
- * class MyClass {
- *   @bindTwo(storeItem)
- *   myProperty: string = '';
- * }
+ * const item1 = new ReactObj<string>("初始值1");
+ * const item2 = new ReactObj<string>("初始值2");
+ *
+ * const unbindFn = bindReactObj(item1, item2);
+ *
+ * item1.value = "新值1"; // item2.value 也会被更新为 "新值1"
+ * item2.value = "新值2"; // item1.value 也会被更新为 "新值2"
+ *
+ * unbindFn(); // 解除双向绑定
+ *
+ * item1.value = "新值3"; // item2.value 不会被更新
+ * item2.value = "新值4"; // item1.value 不会被更新
  * ```
  */
-declare function bindTwo<T>(reactObj: ReactObj<T>): (target: any, propertyKey: string) => void;
-
-/**
- * 双向绑定函数，将一个对象的 value 与 ReactObj 双向绑定
- * @param target 具有 value 属性的对象
- * @param reactObj 可选的 ReactObj 实例，如果未提供则创建一个新的
- * @returns 返回使用的 ReactObj 实例
- *
- * @example
- * ```ts
- * // 使用已有的 ReactObj
- * const existingReactObj = new ReactObj<string>("初始값");
- * const inputElement = document.getElementById('input') as HTMLInputElement;
- * const reactObj = bindTwoWay(inputElement, existingReactObj);
- *
- * // 或创建新的 ReactObj
- * const newReactObj = bindTwoWay(inputElement);
- *
- * // 现在 input 的值变化会自动更新 reactObj，reactObj 的变化也会更新 input
- * ```
- */
-declare function bindTwoWay<T>(target: {
-    value: T;
-}, reactObj?: ReactObj<T>): ReactObj<T>;
-
-/**
- * 清理装饰器绑定 - 解除类实例上的所有绑定
- *
- * @param target 类实例
- *
- * @example
- * ```ts
- * class MyClass {
- *   @bindTwo(storeItem)
- *   myProperty: string = '';
- * }
- *
- * const instance = new MyClass();
- * cleanupBindings(instance); // 解除实例上的所有绑定
- * ```
- */
-declare function cleanupBindings(target: any): void;
-
-declare namespace decorator {
-    export {
-        bindOneWay,
-        bindTwoWay,
-        unbind,
-        bindTwo,
-        bindOne,
-        cleanupBindings
-    }
-}
-export { decorator }
+export declare function bindReactObj<T>(firstReactObj: ReactObj<T>, secondReactObj: ReactObj<T>): () => void;
 
 /**
  * 库的基本信息，包含 package.json 中的信息
@@ -168,12 +108,19 @@ export declare const info: {
  * // 修改值
  * item.value = "新值";
  * ```
+ *
+ * 注意：change 事件只在 value 属性被重新赋值且新值与旧值不相等时触发（使用 Object.is() 比较）。
+ * 对于复杂对象（如数组、对象）的内部修改（如 push、splice 等操作），由于引用未变，不会触发 change 事件。
+ * 如果需要对复杂对象的内部修改也触发事件，可以使用 triggerChange() 方法手动触发，
+ * 或者重新赋值整个对象（如 [...oldArray, newItem] 或 {...oldObj, newProp: value}）。
  */
 export declare class ReactObj<T> extends default_2 {
     private _value;
     private key;
     private autoSave;
     private bindingMap;
+    private reactObjBindingMap;
+    private syncFlags;
     /**
      * 构造函数，初始化 ReactObj 实例
      * @param initialValue 初始值
@@ -277,7 +224,7 @@ export declare class ReactObj<T> extends default_2 {
      */
     removeFromStorage(): void;
     /**
-     * 单向绑定：将传入对象的 value 属性与当前 ReactObj 绑定
+     * 绑定：将传入对象的 value 属性与当前 ReactObj 绑定
      * 当 ReactObj 的值发生变化时，传入对象的 value 也会更新
      * @param target 具有 value 属性的对象
      * @returns 解绑函数，调用后可取消绑定
@@ -287,33 +234,15 @@ export declare class ReactObj<T> extends default_2 {
      * const item = new ReactObj<string>("初始值");
      * const target = { value: "some value" };
      *
-     * item.bindOneWay(target);
+     * const unbind = item.bind(target);
      *
      * item.value = "新值"; // target.value 也会被更新为 "新值"
+     *
+     * unbind(); // 解除绑定
+     * item.value = "另一个值"; // target.value 不会被更新
      * ```
      */
-    bindOneWay(target: {
-        value: T;
-    }): () => void;
-    /**
-     * 双向绑定：将传入对象的 value 属性与当前 ReactObj 双向绑定
-     * 当 ReactObj 的值发生变化时，传入对象的 value 也会更新
-     * 当传入对象的 value 发生变化时，ReactObj 的值也会更新
-     * @param target 具有 value 属性的对象
-     * @returns 解绑函数，调用后可取消双向绑定
-     *
-     * @example
-     * ```ts
-     * const item = new ReactObj<string>("初始值");
-     * const inputElement = { value: "some value" };
-     *
-     * item.bindTwoWay(target);
-     *
-     * item.value = "新值"; // target.value 也会被更新为 "新值"
-     * target.value = "另一个值"; // item.value 也会被更新为 "另一个值"
-     * ```
-     */
-    bindTwoWay(target: {
+    bind(target: {
         value: T;
     }): () => void;
     /**
@@ -325,7 +254,7 @@ export declare class ReactObj<T> extends default_2 {
      * const item = new ReactObj<string>("初始值");
      * const target = { value: "some value" };
      *
-     * item.bindOneWay(target);
+     * const unbind = item.bind(target);
      * item.unbind(target); // 解除绑定
      *
      * item.value = "新值"; // target.value 不会被更新
@@ -377,6 +306,53 @@ export declare class ReactObj<T> extends default_2 {
      * ```
      */
     getAutoSave(): boolean;
+    /**
+     * 双向绑定另一个 ReactObj 实例
+     * 当当前 ReactObj 的值发生变化时，另一个 ReactObj 的值也会更新
+     * 当另一个 ReactObj 的值发生变化时，当前 ReactObj 的值也会更新
+     *
+     * @param otherReactObj 要绑定的另一个 ReactObj 实例
+     * @returns 解绑函数，调用后可取消双向绑定
+     *
+     * @example
+     * ```ts
+     * const item1 = new ReactObj<string>("初始值1");
+     * const item2 = new ReactObj<string>("初始值2");
+     *
+     * const unbindFn = item1.bindReactObj(item2);
+     *
+     * item1.value = "新值1"; // item2.value 也会被更新为 "新值1"
+     * item2.value = "新值2"; // item1.value 也会被更新为 "新值2"
+     *
+     * unbindFn(); // 解除双向绑定
+     *
+     * item1.value = "新值3"; // item2.value 不会被更新
+     * item2.value = "新值4"; // item1.value 不会被更新
+     * ```
+     */
+    bindReactObj(otherReactObj: ReactObj<T>): () => void;
+    /**
+     * 解除与另一个 ReactObj 实例的双向绑定
+     *
+     * @param otherReactObj 要解除绑定的另一个 ReactObj 实例
+     *
+     * @example
+     * ```ts
+     * const item1 = new ReactObj<string>("初始值1");
+     * const item2 = new ReactObj<string>("初始值2");
+     *
+     * const unbindFn = item1.bindReactObj(item2);
+     *
+     * item1.value = "新值1"; // item2.value 也会被更新为 "新值1"
+     * item2.value = "新值2"; // item1.value 也会被更新为 "新值2"
+     *
+     * unbindFn(); // 解除双向绑定
+     *
+     * item1.value = "新值3"; // item2.value 不会被更新
+     * item2.value = "新值4"; // item1.value 不会被更新
+     * ```
+     */
+    unbindReactObj(otherReactObj: ReactObj<T>): void;
 }
 
 /**
@@ -384,6 +360,26 @@ export declare class ReactObj<T> extends default_2 {
  * 提供增删改查值的方法
  * 同时提供响应式功能，允许订阅特定键的变化
  * 并提供手动存储和读取整个 Store 数据到 localStorage 的功能
+ *
+ * @example
+ * ```ts
+ * // 创建 Store 实例
+ * const store = new Store("myGlobalStore"); // 可选的持久化键名
+ *
+ * // 设置值
+ * store.set("greeting", "hello");
+ *
+ * // 获取值
+ * const value = store.get("greeting"); // "hello"
+ *
+ * // 订阅变化
+ * store.subscribe("greeting", (newValue, oldValue) => {
+ *   console.log(`greeting 从 ${oldValue} 变为 ${newValue}`);
+ * });
+ *
+ * // 更新值
+ * store.set("greeting", "world"); // 触发订阅回调
+ * ```
  */
 export declare class Store extends default_2 {
     private items;
@@ -404,6 +400,7 @@ export declare class Store extends default_2 {
     constructor(storageKey?: string);
     /**
      * 添加一个值到 Store 中
+     * 如果设置了 storageKey，则会自动保存到 localStorage
      * @param key 标识值的唯一键
      * @param value 要添加的值
      *
@@ -445,6 +442,7 @@ export declare class Store extends default_2 {
     has(key: string): boolean;
     /**
      * 根据键删除值
+     * 如果设置了存储键且删除成功，则会自动保存到 localStorage
      * @param key 要删除的值的键
      * @returns 如果成功删除则返回 true，如果不存在则返回 false
      *
@@ -459,7 +457,7 @@ export declare class Store extends default_2 {
      */
     remove(key: string): boolean;
     /**
-     * 获取所有 StoreItem 的键
+     * 获取所有键
      * @returns 包含所有键的数组
      *
      * @example
@@ -488,6 +486,7 @@ export declare class Store extends default_2 {
     size(): number;
     /**
      * 清空 Store 中的所有值
+     * 如果设置了存储键，则会自动保存到 localStorage
      *
      * @example
      * ```ts
@@ -559,11 +558,11 @@ export declare class Store extends default_2 {
      * @example
      * ```ts
      * const store = new Store();
+     * store.setStorageKey("myStoreKey");
      * store.set("item1", "value1");
      * store.set("item2", "value2");
      *
      * store.saveToStorage(); // 将整个 Store 保存到 localStorage
-     * // 或者使用构造函数时提供的键
      * ```
      */
     saveToStorage(): void;
@@ -575,7 +574,8 @@ export declare class Store extends default_2 {
      *
      * @example
      * ```ts
-     * const store = new Store("myStore");
+     * const store = new Store();
+     * store.setStorageKey("myStore");
      *
      * const loaded = store.loadFromStorage(); // 从 localStorage 加载整个 Store
      * if (loaded) {
@@ -589,7 +589,8 @@ export declare class Store extends default_2 {
      *
      * @example
      * ```ts
-     * const store = new Store("myStore");
+     * const store = new Store();
+     * store.setStorageKey("myStore");
      * store.removeFromStorage(); // 从 localStorage 删除整个 Store 的数据
      * ```
      */
@@ -608,27 +609,5 @@ export declare class Store extends default_2 {
      */
     setStorageKey(key: string): void;
 }
-
-/**
- * 解绑函数，取消绑定关系
- * @param reactObj 绑定所用的 ReactObj 实例
- * @param target 绑定的目标对象
- *
- * @example
- * ```ts
- * const target = { value: "目标값" };
- * const reactObj = bindTwoWay(target);
- *
- * // 使用解绑函数取消绑定
- * unbind(reactObj, target);
- *
- * // 现在 reactObj 的变化不会影响 target
- * reactObj.value = "新값";
- * console.log(target.value); // 仍然是 "目标값"
- * ```
- */
-declare function unbind<T>(reactObj: ReactObj<T>, target: {
-    value: T;
-}): void;
 
 export { }

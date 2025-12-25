@@ -19,6 +19,11 @@ import BareEmitter from 'bare-emitter';
  * // 修改值
  * item.value = "新值";
  * ```
+ * 
+ * 注意：change 事件只在 value 属性被重新赋值且新值与旧值不相等时触发（使用 Object.is() 比较）。
+ * 对于复杂对象（如数组、对象）的内部修改（如 push、splice 等操作），由于引用未变，不会触发 change 事件。
+ * 如果需要对复杂对象的内部修改也触发事件，可以使用 triggerChange() 方法手动触发，
+ * 或者重新赋值整个对象（如 [...oldArray, newItem] 或 {...oldObj, newProp: value}）。
  */
 export default class ReactObj<T> extends BareEmitter {
   private _value: T;
@@ -27,6 +32,15 @@ export default class ReactObj<T> extends BareEmitter {
 
   // 用于跟踪绑定关系的映射表
   private bindingMap = new Map<Object, () => void>();
+
+  // 用于跟踪 ReactObj 之间绑定关系的映射表
+  private reactObjBindingMap = new Map<ReactObj<T>, {
+    handleThisChange: (newValue: T) => void,
+    handleOtherChange: (newValue: T) => void
+  }>();
+
+  // 用于防止循环同步的标志，针对每个绑定的 ReactObj 实例单独处理
+  private syncFlags = new Map<ReactObj<T>, boolean>();
 
   /**
    * 构造函数，初始化 ReactObj 实例
@@ -208,7 +222,7 @@ export default class ReactObj<T> extends BareEmitter {
   }
 
   /**
-   * 单向绑定：将传入对象的 value 属性与当前 ReactObj 绑定
+   * 绑定：将传入对象的 value 属性与当前 ReactObj 绑定
    * 当 ReactObj 的值发生变化时，传入对象的 value 也会更新
    * @param target 具有 value 属性的对象
    * @returns 解绑函数，调用后可取消绑定
@@ -218,12 +232,15 @@ export default class ReactObj<T> extends BareEmitter {
    * const item = new ReactObj<string>("初始值");
    * const target = { value: "some value" };
    * 
-   * item.bindOneWay(target);
+   * const unbind = item.bind(target);
    * 
    * item.value = "新值"; // target.value 也会被更新为 "新值"
+   * 
+   * unbind(); // 解除绑定
+   * item.value = "另一个值"; // target.value 不会被更新
    * ```
    */
-  bindOneWay(target: { value: T }): () => void {
+  bind(target: { value: T }): () => void {
     const handleChange = (newValue: T) => {
       target.value = newValue;
     };
@@ -243,67 +260,6 @@ export default class ReactObj<T> extends BareEmitter {
   }
 
   /**
-   * 双向绑定：将传入对象的 value 属性与当前 ReactObj 双向绑定
-   * 当 ReactObj 的值发生变化时，传入对象的 value 也会更新
-   * 当传入对象的 value 发生变化时，ReactObj 的值也会更新
-   * @param target 具有 value 属性的对象
-   * @returns 解绑函数，调用后可取消双向绑定
-   * 
-   * @example
-   * ```ts
-   * const item = new ReactObj<string>("初始值");
-   * const inputElement = { value: "some value" };
-   * 
-   * item.bindTwoWay(target);
-   * 
-   * item.value = "新值"; // target.value 也会被更新为 "新值"
-   * target.value = "另一个值"; // item.value 也会被更新为 "另一个值"
-   * ```
-   */
-  bindTwoWay(target: { value: T }): () => void {
-    // ReactObj 变化时更新 target
-    const handleStoreChange = (newValue: T) => {
-      target.value = newValue;
-    };
-
-    // 监听 target 变化，更新 ReactObj
-    let targetChangeListener: (() => void) | null = null;
-
-    if (target instanceof HTMLElement) {
-      // 对于 DOM 元素，使用事件监听
-      targetChangeListener = () => {
-        if (!Object.is((target as any).value, this._value)) {
-          this.value = (target as any).value;
-        }
-      };
-
-      target.addEventListener('input', targetChangeListener);
-    } else {
-      // 对于普通对象，需要手动触发更新，这里提供一个简单的双向绑定机制
-      // 我们可以扩展这个方法来支持普通对象的双向绑定
-      // 目前只支持 DOM 元素的双向绑定
-    }
-
-    this.on('change', handleStoreChange);
-
-    // 创建解绑函数
-    const unbind = () => {
-      this.off('change', handleStoreChange);
-
-      if (target instanceof HTMLElement && targetChangeListener) {
-        target.removeEventListener('input', targetChangeListener);
-      }
-
-      this.bindingMap.delete(target as Object);
-    };
-
-    // 将解绑函数与目标对象关联
-    this.bindingMap.set(target as Object, unbind);
-
-    return unbind;
-  }
-
-  /**
    * 解绑：将传入对象与当前 ReactObj 解除绑定
    * @param target 具有 value 属性的对象
    * 
@@ -312,7 +268,7 @@ export default class ReactObj<T> extends BareEmitter {
    * const item = new ReactObj<string>("初始值");
    * const target = { value: "some value" };
    * 
-   * item.bindOneWay(target);
+   * const unbind = item.bind(target);
    * item.unbind(target); // 解除绑定
    * 
    * item.value = "新值"; // target.value 不会被更新
@@ -376,5 +332,124 @@ export default class ReactObj<T> extends BareEmitter {
   getAutoSave(): boolean {
     return this.autoSave;
   }
-}
 
+  /**
+   * 双向绑定另一个 ReactObj 实例
+   * 当当前 ReactObj 的值发生变化时，另一个 ReactObj 的值也会更新
+   * 当另一个 ReactObj 的值发生变化时，当前 ReactObj 的值也会更新
+   * 
+   * @param otherReactObj 要绑定的另一个 ReactObj 实例
+   * @returns 解绑函数，调用后可取消双向绑定
+   * 
+   * @example
+   * ```ts
+   * const item1 = new ReactObj<string>("初始值1");
+   * const item2 = new ReactObj<string>("初始值2");
+   * 
+   * const unbindFn = item1.bindReactObj(item2);
+   * 
+   * item1.value = "新值1"; // item2.value 也会被更新为 "新值1"
+   * item2.value = "新值2"; // item1.value 也会被更新为 "新值2"
+   * 
+   * unbindFn(); // 解除双向绑定
+   * 
+   * item1.value = "新值3"; // item2.value 不会被更新
+   * item2.value = "新值4"; // item1.value 不会被更新
+   * ```
+   */
+  bindReactObj(otherReactObj: ReactObj<T>): () => void {
+    // 检查是否已经绑定，避免重复绑定
+    if (this.reactObjBindingMap.has(otherReactObj)) {
+      console.warn('ReactObj: 已经与目标 ReactObj 绑定');
+      // 如果已经绑定，则直接返回解绑函数
+      return () => this.unbindReactObj(otherReactObj);
+    }
+
+    // 为这个特定的 otherReactObj 创建同步标志
+    const syncKey = otherReactObj;
+    this.syncFlags.set(syncKey, false);
+
+    const handleThisChange = (newValue: T) => {
+      // 检查与这个特定 ReactObj 的同步标志
+      if (this.syncFlags.get(syncKey)) return; // 避免循环同步
+
+      // 在更新值之前检查新值是否与目标值相同，避免不必要的更新
+      if (Object.is(otherReactObj.value, newValue)) return;
+
+      this.syncFlags.set(syncKey, true);
+      otherReactObj.value = newValue;
+      this.syncFlags.set(syncKey, false);
+    };
+
+    const handleOtherChange = (newValue: T) => {
+      // 检查与这个特定 ReactObj 的同步标志
+      if (this.syncFlags.get(syncKey)) return; // 避免循环同步
+
+      // 在更新值之前检查新值是否与当前值相同，避免不必要的更新
+      if (Object.is(this._value, newValue)) return;
+
+      this.syncFlags.set(syncKey, true);
+      this.value = newValue;
+      this.syncFlags.set(syncKey, false);
+    };
+
+    // 监听两个 ReactObj 的变化
+    this.on('change', handleThisChange);
+    otherReactObj.on('change', handleOtherChange);
+
+    // 记录绑定关系
+    this.reactObjBindingMap.set(otherReactObj, {
+      handleThisChange,
+      handleOtherChange
+    });
+
+    // 创建解绑函数
+    const unbind = () => {
+      this.unbindReactObj(otherReactObj);
+    };
+
+    return unbind;
+  }
+
+  /**
+   * 解除与另一个 ReactObj 实例的双向绑定
+   * 
+   * @param otherReactObj 要解除绑定的另一个 ReactObj 实例
+   * 
+   * @example
+   * ```ts
+   * const item1 = new ReactObj<string>("初始值1");
+   * const item2 = new ReactObj<string>("初始值2");
+   * 
+   * const unbindFn = item1.bindReactObj(item2);
+   * 
+   * item1.value = "新值1"; // item2.value 也会被更新为 "新值1"
+   * item2.value = "新值2"; // item1.value 也会被更新为 "新值2"
+   * 
+   * unbindFn(); // 解除双向绑定
+   * 
+   * item1.value = "新值3"; // item2.value 不会被更新
+   * item2.value = "新值4"; // item1.value 不会被更新
+   * ```
+   */
+  unbindReactObj(otherReactObj: ReactObj<T>): void {
+    // 查找之前绑定的事件处理器
+    const binding = this.reactObjBindingMap.get(otherReactObj);
+
+    if (binding) {
+      const { handleThisChange, handleOtherChange } = binding;
+
+      // 移除事件监听器
+      this.off('change', handleThisChange);
+      otherReactObj.off('change', handleOtherChange);
+
+      // 从绑定映射中删除
+      this.reactObjBindingMap.delete(otherReactObj);
+
+      // 删除同步标志
+      this.syncFlags.delete(otherReactObj);
+    } else {
+      console.warn('ReactObj: 未找到与目标 ReactObj 的绑定关系');
+    }
+  }
+}

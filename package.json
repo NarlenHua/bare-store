@@ -1,8 +1,8 @@
 {
   "name": "bare-store",
   "private": false,
-  "version": "0.0.0",
-  "changelog": "创建了项目",
+  "version": "1.0.0",
+  "changelog": "移除了一些不必要的功能",
   "author": "Narlen",
   "description": "前端数据存储库",
   "keywords": [
